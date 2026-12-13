@@ -16,6 +16,20 @@
     } catch (e) {}
   }
 
+
+  /* 修「导入数据」点不动：label 指向 hidden 的 input，Chrome 不转发点击，改成直接调用 input.click() */
+  function fixImport() {
+    var l = document.querySelector('label[for="file-import"]');
+    if (!l || l.__e11Fixed) return;
+    l.__e11Fixed = 1;
+    l.removeAttribute('for');
+    l.addEventListener('click', function (e) {
+      try { e.preventDefault(); } catch (x) {}
+      var i = document.getElementById('file-import');
+      if (i) i.click();
+    }, true);
+  }
+
   function watch() {
     var l = document.getElementById('lock-screen');
     if (!l) return;
@@ -26,6 +40,8 @@
 
   document.addEventListener('DOMContentLoaded', function () {
     watch();
+    fixImport();
+    setInterval(fixImport, 1500);
     var l = document.getElementById('lock-screen');
     if (l && window.MutationObserver) new MutationObserver(watch).observe(l, { attributes: true, attributeFilter: ['class'] });
   });
