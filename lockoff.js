@@ -17,6 +17,19 @@
   }
 
 
+
+  /* 兜底：任何写着「导入数据」的按钮被点到，都直接触发隐藏的 file-import */
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    while (t && t !== document.body && !(t.textContent || '').match(/^\s*导入数据/)) t = t.parentElement;
+    if (!t || t === document.body) return;
+    var box = t.closest ? t.closest('.data-main-btn') : null;
+    if (!box) return;
+    try { e.preventDefault(); e.stopPropagation(); } catch (x) {}
+    var i = document.getElementById('file-import');
+    if (i) i.click();
+  }, true);
+
   /* 修「导入数据」点不动：label 指向 hidden 的 input，Chrome 不转发点击，改成直接调用 input.click() */
   function fixImport() {
     var l = document.querySelector('label[for="file-import"]');
