@@ -1,8 +1,9 @@
 /* 存储体检：找出占满本地存储的键，并清理可再生的缓存 */
 (function () {
-  var PROTECT = /^(e11\.(lockPwd|pwPass|settings|names|lastView|themeMode|forceLock|updAt|buildSeen|knownDbNames|skipGate|exit|auth|session|diaryFeed|cfgBak|diaryBak|bootBg|musicRoom|lastAccount|miniOwner|safety)|__theme|uiPrefs|wnsLoggedIn|wnsSid|__pwForce)/;
+  var PROTECT = /^(e11\.(lockPwd|pwPass|settings|themeMode|names|forceLock|skipGate|knownDbNames|cloud|auth\.bak)|__theme|uiPrefs|wnsLoggedIn|wnsSid|__pwForce)/;
   /* 明确“可再生产”的大缓存：页面会自己重建，删了不丢内容 */
-  var REGEN = /^(privateChat$|privateChat__|__e11ImportUpload|e11\.liteState|liteState|callSave|avatarBak|cp2EmojiLib|e11\.bootBg|e11\.exit)/;
+  /* 可再生的镜像/备份副本：主数据都在 IndexedDB，删了页面会自己重建 */
+  var REGEN = /(Bak|bak|Dup|Snapshot|__emergency)|^(privateChat|privateChat__|__e11ImportUpload|e11\.liteState|liteState|callSave|cp2EmojiLib|e11\.bootBg|e11\.exit|e11\.chatlog|e11\.appearance|e11\._starfall_|bigPending)/;
 
   function sizeOf(k) {
     try { var v = localStorage.getItem(k); return v ? v.length : 0; } catch (e) { return 0; }
@@ -22,7 +23,8 @@
 
   window.__e11StorageList = function () {
     return all().slice(0, 12).map(function (x) {
-      return x.k + '  ' + (Math.round(x.n / 102.4) / 10) + ' MB';
+      var kb = x.n / 1024;
+      return x.k + '  ' + (kb >= 1024 ? (kb / 1024).toFixed(2) + ' MB' : Math.round(kb) + ' KB');
     }).join('\n');
   };
 
@@ -30,7 +32,7 @@
     var list = all();
     var total = 0, removed = [];
     list.forEach(function (x) {
-      if (x.n < 200000) return;          // 只处理 200KB 以上的大块
+      if (x.n < 120000) return;          // 只处理 200KB 以上的大块
       if (PROTECT.test(x.k)) return;
       if (!REGEN.test(x.k)) return;
       if (really) {
@@ -43,7 +45,7 @@
       try { if (typeof save === 'function') save(); } catch (e) {}
     }
     return (really ? '已清理 ' : '可清理 ') + removed.length + ' 项，约 '
-      + (Math.round(total / 104857.6) / 10) + ' MB' + (removed.length ? '\n' + removed.join('\n') : '');
+      + (total / 1048576).toFixed(2) + ' MB' + (removed.length ? '\n' + removed.join('\n') : '');
   };
 
   function inject() {
