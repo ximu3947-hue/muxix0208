@@ -1,6 +1,6 @@
 /* 存储体检：找出占满本地存储的键，并清理可再生的缓存 */
 (function () {
-  var PROTECT = /^(e11\.(lockPwd|pwPass|settings|themeMode|names|forceLock|skipGate|knownDbNames|cloud|auth\.bak)|__theme|uiPrefs|wnsLoggedIn|wnsSid|__pwForce)/;
+  var PROTECT = /^(e11\.(lockPwd|pwPass|settings|themeMode|names|forceLock|skipGate|knownDbNames|cloud|auth\.bak|exit)|__theme|uiPrefs|wnsLoggedIn|wnsSid|__pwForce)/;
   /* 明确“可再生产”的大缓存：页面会自己重建，删了不丢内容 */
   /* 可再生的镜像/备份副本：主数据都在 IndexedDB，删了页面会自己重建 */
   var REGEN = /(Bak|bak|Dup|Snapshot|__emergency)|^(privateChat|privateChat__|__e11ImportUpload|e11\.liteState|liteState|callSave|cp2EmojiLib|e11\.bootBg|e11\.exit|e11\.chatlog|e11\.appearance|e11\._starfall_|bigPending)/;
