@@ -202,7 +202,7 @@
     anchor.appendChild(box);
 
     var ri = box.querySelector('#e11-cloud-repo'), ti = box.querySelector('#e11-cloud-token');
-    ri.value = c.repo || '';
+    ri.value = c.repo || 'ximu3947-hue/e11-backup';
     ti.value = c.token || '';
     function grab() {
       var n = { repo: ri.value.trim().replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, ''), token: ti.value.trim() };
