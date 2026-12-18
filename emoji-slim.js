@@ -1,6 +1,15 @@
 /* 表情瘦身：表情图以 base64 存在本地存储里，总量超过约 5MB 时浏览器写不进去，
    页面会退化成“只存文字”，重进后表情全变灰框。这里把大图压小，腾出空间。 */
 (function () {
+  /* 关键：站点没把 state 挂到 window 上时，旧代码会误判“表情 0 个”并跳过瘦身 */
+  function S() {
+    try {
+      if (window.state) return window.state;
+      if (window.__e11StateGet) { var v = window.__e11StateGet(); if (v) return v; }
+      if (typeof state !== 'undefined' && state) return state;
+    } catch (e) {}
+    return null;
+  }
   var MAXSIDE = 220;      // 表情显示尺寸不大，220px 足够
   var QUALITY = 0.82;
   var MIN_SIZE = 12000;   // 小于 12KB 的图不动
@@ -55,6 +64,19 @@
     return next();
   }
 
+  function topKeys() {
+    var arr = [];
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        var n = (localStorage.getItem(k) || '').length;
+        if (n > 100000) arr.push({ k: k, n: n });
+      }
+    } catch (e) {}
+    arr.sort(function (a, b) { return b.n - a.n; });
+    return arr.slice(0, 3).map(function (x) { return x.k + ' ' + Math.round(x.n / 1024) + 'KB'; }).join('、');
+  }
+
   function storageKB() {
     var n = 0;
     try {
@@ -67,12 +89,13 @@
   }
 
   window.__e11SlimEmojis = function (silent) {
-    if (!window.state) return Promise.resolve(0);
+    var st = S();
+    if (!st) return Promise.resolve(0);
     if (window.__e11Slimming) return Promise.resolve(0);
     window.__e11Slimming = 1;
     var before = storageKB();
-    return slimList(state.emojis, 'me')
-      .then(function (a) { return slimList(state.partnerEmojis, 'partner').then(function (b) { return a + b; }); })
+    return slimList(st.emojis, 'me')
+      .then(function (a) { return slimList(st.partnerEmojis, 'partner').then(function (b) { return a + b; }); })
       .then(function (saved) {
         window.__e11Slimming = 0;
         if (saved > 0) {
@@ -105,8 +128,9 @@
         if (!ok || (x && x.__missing)) out[k + 'Bad']++;
       });
     }
-    cnt(window.state && state.emojis, 'me');
-    cnt(window.state && state.partnerEmojis, 'p');
+    var st = S();
+    cnt(st && st.emojis, 'me');
+    cnt(st && st.partnerEmojis, 'p');
     return out;
   }
 
@@ -129,8 +153,9 @@
         var msg = '表情 ' + after.me + ' 个（失效 ' + after.meBad + '）/ 对方 ' + after.p + ' 个（失效 ' + after.pBad + '）';
         if (after.meBad < before.meBad) msg = '已找回 ' + (before.meBad - after.meBad) + ' 个；' + msg;
         try { toast(msg); } catch (e) {}
+        var big = topKeys();
         var tip = document.getElementById('e11-slim-tip');
-        if (tip) tip.textContent = msg + '　·　' + (Math.round(storageKB() / 10) / 100).toFixed(2) + ' MB';
+        if (tip) tip.textContent = msg + '　·　' + (Math.round(storageKB() / 10) / 100).toFixed(2) + ' MB' + (big ? '\n占用最大：' + big : '');
         return msg;
       });
   };
