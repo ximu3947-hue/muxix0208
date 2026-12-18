@@ -198,6 +198,8 @@
       + '<button id="e11-cloud-save" style="width:100%;min-height:40px;border-radius:10px;border:1px solid #8E8E93;background:#fff;font-size:13.5px;font-weight:600;margin-bottom:6px;">保存并测试连接</button>'
       + '<button id="e11-cloud-push" style="width:100%;min-height:44px;border-radius:10px;border:0;background:#34C759;color:#fff;font-size:14.5px;font-weight:700;margin-bottom:6px;">立即上传到云</button>'
       + '<button id="e11-cloud-pull" style="width:100%;min-height:44px;border-radius:10px;border:0;background:#007AFF;color:#fff;font-size:14.5px;font-weight:700;">从云恢复</button>'
+      + '<label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;color:#3C3C43;">'
+      + '<input id="e11-cloud-auto" type="checkbox" style="width:18px;height:18px;">每天自动备份一次</label>'
       + '<div id="e11-cloud-status" style="margin-top:8px;font-size:11.5px;color:#8E8E93;"></div>';
     anchor.appendChild(box);
 
@@ -225,6 +227,12 @@
       catch (e) { toast(e.message || String(e)); }
       finally { b.disabled = false; b.textContent = old; }
     });
+    var au = box.querySelector('#e11-cloud-auto');
+    au.checked = localStorage.getItem('e11.cloud.autooff') !== '1';
+    au.addEventListener('change', function () {
+      try { localStorage.setItem('e11.cloud.autooff', au.checked ? '0' : '1'); } catch (e) {}
+      toast(au.checked ? '已开启：每天首次打开自动备份' : '已关闭自动备份');
+    });
     box.querySelector('#e11-cloud-pull').addEventListener('click', async function () {
       grab();
       try { toast(await window.__e11CloudPull(false)); }
@@ -233,5 +241,22 @@
     updateUI();
   }
 
+  function autoBackup() {
+    var c = cfg();
+    if (!c.repo || !c.token) return;
+    if (localStorage.getItem('e11.cloud.autooff') === '1') return;
+    if (window.__e11CloudBusy) return;
+    var last = 0;
+    try { last = (JSON.parse(localStorage.getItem(LAST_KEY) || '{}') || {}).at || 0; } catch (e) {}
+    if (Date.now() - last < 20 * 3600 * 1000) return;   // 一天一次就够
+    window.__e11CloudBusy = 1;
+    try { toast('正在自动云备份…'); } catch (e) {}
+    window.__e11CloudPush().then(function (m) {
+      try { toast('已自动云备份（' + m.replace('已上传到云：', '') + '）'); } catch (e) {}
+    }).catch(function () {
+    }).then(function () { window.__e11CloudBusy = 0; });
+  }
+
   setInterval(inject, 1600);
+  setTimeout(autoBackup, 25000);
 })();
