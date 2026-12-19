@@ -27,8 +27,9 @@
     var mmEl = document.getElementById('set-mm-key');
     var p = String((sel && sel.value) || c.ttsProvider || 'openai').toLowerCase();
     var mm = String((mmEl && mmEl.value) || c.mmKey || '').trim() || String(c.key || '').trim();
+    if (!mm) return '⚠ 还没填 MiniMax 密钥 —— 去 platform.minimaxi.com 领一串 eyJ 开头的 Key，粘进上面「MiniMax API Key」';
     return (p === 'minimax' ? 'MiniMax' : 'OpenAI 兼容')
-      + '　·　密钥' + (mm ? '已填' : '未填')
+      + '　·　密钥已填'
       + '　·　' + (c.voiceGender || '男') + '声'
       + '　·　' + (c.ttsModel || 'speech-2.8-turbo');
   }
