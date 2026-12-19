@@ -123,7 +123,27 @@
     var lineEl = wrap.querySelector('#e11-vc-line');
     var DEFAULTS = ['在的，我一直在。', '怎么啦，今天是不是有点累？', '别熬夜了，早点睡好不好。', '过来，让我抱一下。'];
 
+    /* 输入框里有值但没存进配置时，自动补存一次（粘贴/自动填充经常不触发事件） */
+    function syncFields() {
+      var pairs = [['set-tts-voice', 'ttsVoice', 6]];
+      var c0 = cfg();
+      var patch = {};
+      pairs.forEach(function (p) {
+        var el = document.getElementById(p[0]);
+        if (!el) return;
+        if (document.activeElement === el) return;   /* 别在人家还在输入时抄半截 */
+        var v = String(el.value == null ? '' : el.value).trim();
+        if (v.length < p[2]) return;
+        var cur = String(c0[p[1]] == null ? '' : c0[p[1]]).trim();
+        if (v !== cur) patch[p[1]] = v;
+      });
+      if (Object.keys(patch).length) {
+        try { if (typeof setCfg === 'function') setCfg(patch); } catch (e) {}
+      }
+    }
+
     function diagText() {
+      syncFields();
       var c = cfg();
       var p = Number(c.voiceProb) || 0;
       var pv = c.partnerVoiceOn !== false;
