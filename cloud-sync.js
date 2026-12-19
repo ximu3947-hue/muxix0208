@@ -122,15 +122,23 @@
     return (j.private ? '私有仓库' : '公开仓库（不建议）') + '：' + j.full_name;
   };
 
-  window.__e11CloudPush = async function () {
+  window.__e11CloudPush = async function (opts) {
+    opts = opts || {};
     var c = cfg();
     if (!c.repo || !c.token) throw new Error('还没填仓库和令牌');
     var payload = await buildBackup();
     var text = JSON.stringify(payload);
     var path = 'contents/' + FILE;
-    var sha = null;
+    var sha = null, remoteSize = 0;
     var g = await fetch(api(c, path), { headers: gh(c) });
-    if (g.ok) { try { sha = (await g.json()).sha; } catch (e) {} }
+    if (g.ok) { try { var gj = await g.json(); sha = gj.sha; remoteSize = gj.size || 0; } catch (e) {} }
+    /* 防呆：绝不允许用「明显更少」的本机数据把云端覆盖掉。
+       之前自动备份在数据没加载完时把 18.88MB 的云端冲成了 0.01MB，这里堵死。 */
+    var localCount = ((payload.state && payload.state.messages) || []).length;
+    if (!opts.force && remoteSize > 100000) {
+      if (localCount === 0) throw new Error('已拦下：本机现在没有聊天记录，不会覆盖云端的 ' + (remoteSize / 1048576).toFixed(1) + 'MB 备份');
+      if (text.length < remoteSize * 0.5) throw new Error('已拦下：本机这次只有 ' + (text.length / 1048576).toFixed(1) + 'MB，比云端的 ' + (remoteSize / 1048576).toFixed(1) + 'MB 少了一大半，不会覆盖');
+    }
     var body = { message: '备份 ' + new Date().toLocaleString('zh-CN'), content: b64enc(text) };
     if (sha) body.sha = sha;
     var r = await fetch(api(c, path), { method: 'PUT', headers: gh(c), body: JSON.stringify(body) });
@@ -224,7 +232,13 @@
       var old = b.textContent;
       b.disabled = true; b.textContent = '正在整理并上传…';
       try { toast(await window.__e11CloudPush()); }
-      catch (e) { toast(e.message || String(e)); }
+      catch (e) {
+        var msg = e.message || String(e);
+        if (msg.indexOf('已拦下') === 0 && window.confirm(msg + '\n\n确实要用更少的数据覆盖云端吗？')) {
+          try { toast(await window.__e11CloudPush({ force: true })); }
+          catch (e2) { toast(e2.message || String(e2)); }
+        } else { toast(msg); }
+      }
       finally { b.disabled = false; b.textContent = old; }
     });
     var au = box.querySelector('#e11-cloud-auto');
