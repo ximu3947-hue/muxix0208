@@ -1,7 +1,7 @@
 /* 声音克隆：把一段音频练成专属音色（MiniMax voice_clone），练好自动写进语音配置 */
 (function () {
   var KEY = 'e11.apiCfg';
-  var HOSTS = ['https://api.minimaxi.com', 'https://api.minimax.chat', 'https://api.minimax.cn', 'https://api.minimax.io'];
+  var HOSTS = ['https://api.minimax.cn', 'https://api.minimaxi.com', 'https://api.minimax.chat', 'https://api.minimax.io'];
 
   function cfg() { try { return JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) { return {}; } }
   function save(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {} }
@@ -46,12 +46,11 @@
           var fid = (j.file && (j.file.file_id || j.file.id)) || j.file_id || j.fileID;
           if (fid) return fid;
           var msg = (j.base_resp && j.base_resp.status_msg) || JSON.stringify(j).slice(0, 160);
-          if (/group|区域|region/i.test(msg)) return tryNext(new Error(msg));
-          throw new Error(msg);
+          return tryNext(new Error(msg));
         })
         .catch(function (e) { return tryNext(e); });
     }
-    return Promise.resolve().then(function () { return tryNext(new Error('上传失败')); });
+    return Promise.resolve().then(function () { return tryNext(new Error('上传失败（四个域名都试过了）')); });
   }
 
   function clone(fid, voiceId) {
@@ -68,8 +67,7 @@
         var br = j.base_resp || {};
         if (br.status_code === 0 || br.status_code === '0' || j.voice_id) return true;
         var msg = br.status_msg || '克隆失败';
-        if (/group|区域|region/i.test(msg) || br.status_code === 1004) return tryNext(new Error(msg));
-        throw new Error(msg);
+        return tryNext(new Error(msg));
       }).catch(function (e) { return tryNext(e); });
     }
     return Promise.resolve().then(function () { return tryNext(new Error('克隆失败')); });
