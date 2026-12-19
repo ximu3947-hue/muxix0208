@@ -1,0 +1,153 @@
+/* 声音克隆：把一段音频练成专属音色（MiniMax voice_clone），练好自动写进语音配置 */
+(function () {
+  var KEY = 'e11.apiCfg';
+  var HOSTS = ['https://api.minimaxi.com', 'https://api.minimax.chat', 'https://api.minimax.cn', 'https://api.minimax.io'];
+
+  function cfg() { try { return JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) { return {}; } }
+  function save(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {} }
+  function apiKey() { var c = cfg(); return String(c.mmKey || '').trim() || String(c.key || '').trim(); }
+  function groupId() {
+    var c = cfg();
+    var g = String(c.mmGroup || '').trim();
+    if (g) return g;
+    var k = apiKey();
+    try {
+      var b = k.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      var p = JSON.parse(atob(b));
+      return String(p.GroupID || p.GroupId || p.group_id || p.GroupName || '');
+    } catch (e) { return ''; }
+  }
+  function hosts() {
+    var c = cfg(); var r = String(c.mmRegion || 'auto').toLowerCase();
+    if (r === 'cn') return ['https://api.minimax.cn', 'https://api.minimaxi.com'];
+    if (r === 'os') return ['https://api.minimax.io'];
+    return HOSTS;
+  }
+  function toast_(t, ms) { try { toast(t, ms); } catch (e) { console.log(t); } }
+
+  function say(el, t, ok) {
+    el.textContent = t;
+    el.style.color = ok === false ? '#FF3B30' : (ok === true ? '#34C759' : '#8E8E93');
+  }
+
+  function upload(file) {
+    var key = apiKey(), gid = groupId();
+    if (!key) return Promise.reject(new Error('先在上面填 MiniMax API Key'));
+    if (!gid) return Promise.reject(new Error('读不到 Group ID，请在「Group ID」里手填'));
+    var fd = new FormData();
+    fd.append('purpose', 'voice_clone');
+    fd.append('file', file, file.name || 'sample.mp3');
+    var hs = hosts(), i = 0;
+    function tryNext(lastErr) {
+      if (i >= hs.length) throw lastErr;
+      var url = hs[i++] + '/v1/files/upload?GroupId=' + encodeURIComponent(gid);
+      return fetch(url, { method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: fd })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          var fid = (j.file && (j.file.file_id || j.file.id)) || j.file_id || j.fileID;
+          if (fid) return fid;
+          var msg = (j.base_resp && j.base_resp.status_msg) || JSON.stringify(j).slice(0, 160);
+          if (/group|区域|region/i.test(msg)) return tryNext(new Error(msg));
+          throw new Error(msg);
+        })
+        .catch(function (e) { return tryNext(e); });
+    }
+    return Promise.resolve().then(function () { return tryNext(new Error('上传失败')); });
+  }
+
+  function clone(fid, voiceId) {
+    var key = apiKey(), gid = groupId();
+    var hs = hosts(), i = 0;
+    function tryNext(lastErr) {
+      if (i >= hs.length) throw lastErr;
+      var url = hs[i++] + '/v1/voice_clone?GroupId=' + encodeURIComponent(gid);
+      return fetch(url, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ file_id: fid, voice_id: voiceId })
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        var br = j.base_resp || {};
+        if (br.status_code === 0 || br.status_code === '0' || j.voice_id) return true;
+        var msg = br.status_msg || '克隆失败';
+        if (/group|区域|region/i.test(msg) || br.status_code === 1004) return tryNext(new Error(msg));
+        throw new Error(msg);
+      }).catch(function (e) { return tryNext(e); });
+    }
+    return Promise.resolve().then(function () { return tryNext(new Error('克隆失败')); });
+  }
+
+  function inject() {
+    var anchor = document.getElementById('set-tts-voice');
+    if (!anchor || document.getElementById('e11-vc')) return;
+    var box = anchor.closest ? anchor.closest('.set-group') : null;
+    if (!box) return;
+
+    var wrap = document.createElement('div');
+    wrap.id = 'e11-vc';
+    wrap.style.cssText = 'padding:4px 14px 14px;border-top:1px solid #F2F2F7;margin-top:6px;';
+    wrap.innerHTML =
+      '<div style="font-size:13px;font-weight:600;margin:10px 0 4px;">练一个专属音色（声音克隆）</div>' +
+      '<div style="font-size:11.5px;color:#8E8E93;line-height:1.5;margin-bottom:8px;">' +
+      '选一段 10 秒以上、干净、单人说话、没有背景音乐的音频（mp3 / m4a / wav）。' +
+      '建议 1 分钟以上，越长越像。练好后会自动填进上面的 Voice ID。</div>' +
+      '<input id="e11-vc-file" type="file" accept="audio/*" style="width:100%;font-size:12px;margin-bottom:8px;">' +
+      '<button id="e11-vc-go" type="button" style="width:100%;min-height:44px;border:none;border-radius:12px;' +
+      'background:#007AFF;color:#fff;font-size:14px;font-weight:600;">上传并开始练声</button>' +
+      '<div id="e11-vc-state" style="font-size:12px;color:#8E8E93;margin-top:8px;line-height:1.5;"></div>';
+
+    box.appendChild(wrap);
+    var st = wrap.querySelector('#e11-vc-state');
+    var btn = wrap.querySelector('#e11-vc-go');
+    var inp = wrap.querySelector('#e11-vc-file');
+
+    say(st, '当前音色：' + (cfg().ttsVoice || '（默认）') + (groupId() ? '　·　Group 已识别' : '　·　⚠ 读不到 Group ID'));
+
+    inp.addEventListener('change', function () {
+      var f = inp.files && inp.files[0];
+      if (!f) return;
+      say(st, '已选：' + f.name + '（' + (f.size / 1024 / 1024).toFixed(2) + ' MB）');
+    });
+
+    btn.addEventListener('click', function () {
+      var f = inp.files && inp.files[0];
+      if (!f) return say(st, '先选一个音频文件', false);
+      if (f.size > 20 * 1024 * 1024) return say(st, '文件超过 20MB，先压缩一下', false);
+      btn.disabled = true;
+      say(st, '① 正在上传样本…');
+      var vid = 'sxh' + Date.now().toString(36);
+      upload(f)
+        .then(function (fid) {
+          say(st, '② 已上传，正在练声（约 10–60 秒）…');
+          return clone(fid, vid);
+        })
+        .then(function () {
+          var c = cfg();
+          c.ttsVoice = vid;
+          c.ttsProvider = 'minimax';
+          if (!String(c.ttsModel || '').trim()) c.ttsModel = 'speech-2.8-turbo';
+          save(c);
+          var vEl = document.getElementById('set-tts-voice');
+          if (vEl) { vEl.value = vid; vEl.dispatchEvent(new Event('change', { bubbles: true })); }
+          say(st, '③ 练好了！Voice ID = ' + vid + '　正在试听…', true);
+          btn.disabled = false;
+          if (typeof window.__e11TtsFetch === 'function') {
+            Promise.resolve(window.__e11TtsFetch('沈星回，收到。'))
+              .then(function (r) {
+                var src = typeof r === 'string' ? r : (r && (r.url || r.src)) || '';
+                if (src) new Audio(src).play().catch(function () {});
+                say(st, '③ 练好了！Voice ID = ' + vid + '（若没声音，点上面的「测试语音」看原因）', true);
+              })
+              .catch(function (e) {
+                say(st, '③ 音色已保存，但试听报错：' + String(e && e.message || e).slice(0, 120), false);
+              });
+          }
+        })
+        .catch(function (e) {
+          btn.disabled = false;
+          say(st, '✕ ' + String(e && e.message || e).slice(0, 180), false);
+        });
+    });
+  }
+
+  setInterval(inject, 1500);
+})();
