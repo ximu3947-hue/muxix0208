@@ -96,7 +96,17 @@
       '<input id="e11-vc-file" type="file" accept="audio/*" style="width:100%;font-size:12px;margin-bottom:8px;">' +
       '<button id="e11-vc-go" type="button" style="width:100%;min-height:44px;border:none;border-radius:12px;' +
       'background:#007AFF;color:#fff;font-size:14px;font-weight:600;">上传并开始练声</button>' +
-      '<div id="e11-vc-state" style="font-size:12px;color:#8E8E93;margin-top:8px;line-height:1.5;"></div>';
+      '<div id="e11-vc-state" style="font-size:12px;color:#8E8E93;margin-top:8px;line-height:1.5;"></div>' +
+      '<div style="margin-top:14px;padding-top:12px;border-top:1px solid #F2F2F7;">' +
+      '<div style="font-size:13px;font-weight:600;margin-bottom:6px;">让 TA 现在说一句</div>' +
+      '<div id="e11-vc-diag" style="font-size:11.5px;color:#8E8E93;line-height:1.55;margin-bottom:8px;"></div>' +
+      '<input id="e11-vc-line" type="text" placeholder="想听哪句？留空就随便说一句" ' +
+      'style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #E5E5EA;border-radius:10px;font-size:13px;margin-bottom:8px;">' +
+      '<button id="e11-vc-say" type="button" style="width:100%;min-height:44px;border:none;border-radius:12px;' +
+      'background:#34C759;color:#fff;font-size:14px;font-weight:600;margin-bottom:8px;">让 TA 发一条语音（马上能听）</button>' +
+      '<button id="e11-vc-max" type="button" style="width:100%;min-height:40px;border:1px solid #007AFF;border-radius:12px;' +
+      'background:#fff;color:#007AFF;font-size:13px;">把「发语音概率」直接设成 100%</button>' +
+      '</div>';
 
     box.appendChild(wrap);
     var st = wrap.querySelector('#e11-vc-state');
@@ -105,6 +115,66 @@
     var picked = null;
 
     say(st, '当前音色：' + (cfg().ttsVoice || '（默认）') + (groupId() ? '　·　Group 已从密钥读到' : '　·　Group ID 留空也能试'));
+
+    /* —— 让 TA 现在说一句 —— */
+    var diagEl = wrap.querySelector('#e11-vc-diag');
+    var lineEl = wrap.querySelector('#e11-vc-line');
+    var DEFAULTS = ['在的，我一直在。', '怎么啦，今天是不是有点累？', '别熬夜了，早点睡好不好。', '过来，让我抱一下。'];
+
+    function diagText() {
+      var c = cfg();
+      var p = Number(c.voiceProb) || 0;
+      var pv = c.partnerVoiceOn !== false;
+      var tt = c.ttsOn !== false;
+      var vv = String(c.ttsVoice || '').trim();
+      var warn = [];
+      if (!pv) warn.push('「对方可发语音」是关的');
+      if (!tt) warn.push('「云端语音合成」是关的');
+      if (!p) warn.push('概率是 0');
+      if (!vv) warn.push('Voice ID 是空的');
+      return '现在生效：概率 <b>' + p + '%</b>　·　对方可发语音 <b>' + (pv ? '开' : '关') + '</b>　·　云端 TTS <b>' +
+        (tt ? '开' : '关') + '</b>　·　音色 <b>' + (vv || '默认') + '</b>' +
+        (warn.length ? '<br><span style="color:#FF3B30;">⚠ ' + warn.join('，') + '，所以不会发语音</span>' : '');
+    }
+
+    function fixProb() {
+      var c = cfg();
+      if (c.partnerVoiceOn === false) { var b1 = document.getElementById('sw-partner-voice'); if (b1) b1.click(); }
+      if (c.ttsOn === false) { var b2 = document.getElementById('sw-cloud-voice'); if (b2) b2.click(); }
+      var el = document.getElementById('set-voice-prob');
+      if (el) {
+        el.value = '100';
+        try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
+        try { el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+      }
+      if (diagEl) diagEl.innerHTML = diagText();
+      say(st, '已把概率设成 100%，开关也确认打开了。现在回聊天页发条消息，TA 会发语音。', true);
+    }
+
+    function sayNow() {
+      var c = cfg();
+      var t = String((lineEl && lineEl.value) || '').trim();
+      if (!t) t = DEFAULTS[Math.floor(Math.random() * DEFAULTS.length)];
+      try {
+        if (typeof pushMsg !== 'function') throw new Error('页面还没完全准备好，先回聊天页待两秒再进来');
+        var dur = Math.max(2, Math.min(30, Math.round(t.length / 4)));
+        var mid = pushMsg('partner', 'voice', '', { ttsText: t, voice: c.ttsVoice || 'alloy', dur: dur });
+        if (typeof __chatAppendPartner === 'function') { try { __chatAppendPartner(mid); } catch (e) {} }
+        if (typeof renderChat === 'function') { try { renderChat(); } catch (e) {} }
+        if (typeof save === 'function') { try { save(); } catch (e) {} }
+        say(st, '✓ 已经发到聊天里了，内容是「' + t + '」。回聊天页点那条语音就能听。', true);
+      } catch (e) {
+        say(st, '✕ ' + String(e && e.message || e), false);
+      }
+    }
+
+    var sayBtn = wrap.querySelector('#e11-vc-say');
+    var maxBtn = wrap.querySelector('#e11-vc-max');
+    if (sayBtn) sayBtn.addEventListener('click', sayNow);
+    if (maxBtn) maxBtn.addEventListener('click', fixProb);
+    function paintDiag() { if (diagEl) diagEl.innerHTML = diagText(); }
+    paintDiag();
+    setInterval(paintDiag, 1500);
 
     inp.addEventListener('change', function () {
       picked = (inp.files && inp.files[0]) || null;
