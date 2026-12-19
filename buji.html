@@ -19,6 +19,31 @@ a{display:inline-block;margin-top:18px;padding:10px 18px;border-radius:999px;
 /* 这个地址已不再对外使用：旧版可能被 PWA / 收藏夹留在这里，
    一打开就立刻回主页面，避免"打开网站直接进布叽岛" */
 (function(){
+  /* 修复入口：buji.html?fix=1
+     这个页面在 Service Worker 里是「网络优先」，能绕过被缓存卡住的旧页面。
+     在这里注销旧 Service Worker、只清页面壳缓存（不碰聊天数据/表情/备份），
+     然后带 __e11fresh 回首页，强制拿一次线上最新页面。 */
+  var fix=false;
+  try{ fix=/[?&]fix=1/.test(location.search); }catch(e){}
+  if(fix){
+    try{ document.querySelector('.t').textContent='正在修复更新…'; }catch(e){}
+    try{ document.querySelector('.s').textContent='马上就回主页，聊天和表情不会动'; }catch(e){}
+    var go=function(){ try{ location.replace('./index.html?__e11fresh=1'); }catch(e){} };
+    try{
+      if(navigator.serviceWorker && navigator.serviceWorker.getRegistrations){
+        navigator.serviceWorker.getRegistrations().then(function(rs){
+          return Promise.all(rs.map(function(r){ try{ return r.unregister(); }catch(e){ return null; } }));
+        }).then(function(){
+          return (window.caches && caches.keys) ? caches.keys() : [];
+        }).then(function(ks){
+          ks=(ks||[]).filter(function(k){ return String(k).indexOf('e11-shell-')===0; });
+          return Promise.all(ks.map(function(k){ try{ return caches.delete(k); }catch(e){ return null; } }));
+        }).then(go,go);
+        setTimeout(go,4000);
+      }else{ go(); }
+    }catch(e){ go(); }
+    return;
+  }
   try{ location.replace('./index.html'); }catch(e){}
   setTimeout(function(){ try{ if(location.pathname.indexOf('buji')>=0) location.href='./index.html'; }catch(e){} }, 400);
 })();
