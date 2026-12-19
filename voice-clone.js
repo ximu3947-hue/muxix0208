@@ -364,26 +364,42 @@
     });
   }
 
-  /* —— 语音气泡兜底：没有 src、ttsText 又丢了时，用 messages 里的文字合成 —— */
+  /* —— 语音气泡兜底：不管谁后加载覆盖了，都持续装回我们的版本 —— */
   (function () {
-    var prev = null;
-    try { prev = window.playVoiceMsg; } catch (e) {}
-    window.playVoiceMsg = function (id, bubble) {
-      var m = null;
-      try {
-        var arr = (window.state && window.state.messages) || [];
-        m = arr.filter(function (x) { return x && x.id === id; })[0];
-      } catch (e) {}
-      if (m && !m.src) {
-        var t = String(m.ttsText || m.text || '').trim();
-        if (t && typeof window.__e11PlayTts === 'function') {
-          var v = m.voice || (cfg() && cfg().ttsVoice) || '';
-          try { window.__e11PlayTts(t, v, bubble); return; } catch (e) {}
+    function install() {
+      var cur = null;
+      try { cur = window.playVoiceMsg; } catch (e) { return; }
+      if (typeof cur !== 'function' || cur.__e11patched) return;
+      var prev = cur;
+      var fn = function (id, bubble) {
+        var m = null;
+        try {
+          var arr = (window.state && window.state.messages) || [];
+          m = arr.filter(function (x) { return x && x.id === id; })[0];
+          if (!m) {
+            /* id 对不上时，退一步：取最近一条语音 */
+            for (var k = arr.length - 1; k >= 0 && k > arr.length - 6; k--) {
+              var c = arr[k];
+              if (c && c.type === 'voice' && !c.src && (c.ttsText || c.text)) { m = c; break; }
+            }
+          }
+        } catch (e) {}
+        if (m && !m.src) {
+          var t = String(m.ttsText || m.text || '').trim();
+          if (t && typeof window.__e11PlayTts === 'function') {
+            var v = m.voice || '';
+            if (!v) { try { v = cfg().ttsVoice || ''; } catch (e) {} }
+            try { window.__e11PlayTts(t, v, bubble || null); return; } catch (e) {}
+          }
         }
-      }
-      try { if (typeof prev === 'function') return prev(id, bubble); } catch (e) {}
-      try { toast('这条语音是空的，删掉重发一条试试'); } catch (e) {}
-    };
+        try { if (typeof prev === 'function') return prev(id, bubble); } catch (e) {}
+        try { toast('这条语音是空的，删掉重发一条'); } catch (e) {}
+      };
+      fn.__e11patched = 1;
+      try { window.playVoiceMsg = fn; } catch (e) {}
+    }
+    install();
+    setInterval(install, 700);
   })();
 
   setInterval(inject, 1500);
