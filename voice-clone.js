@@ -166,8 +166,13 @@
       if (!tt) warn.push('「云端语音合成」是关的');
       if (!p) warn.push('概率是 0');
       if (!vv) warn.push('Voice ID 是空的');
+      var ver = '';
+      try {
+        var b = String(window.__E11_BUILD || '');
+        ver = b ? ('　·　<span style="color:#007AFF;">版本 ' + b.replace(/^\d{4}-\d{2}-\d{2}/, '') + '</span>') : '';
+      } catch (e) {}
       return '现在生效：概率 <b>' + p + '%</b>　·　对方可发语音 <b>' + (pv ? '开' : '关') + '</b>　·　云端 TTS <b>' +
-        (tt ? '开' : '关') + '</b>　·　音色 <b>' + (vv || '默认') + '</b>' +
+        (tt ? '开' : '关') + '</b>　·　音色 <b>' + (vv || '默认') + '</b>' + ver +
         (warn.length ? '<br><span style="color:#FF3B30;">⚠ ' + warn.join('，') + '，所以不会发语音</span>' : '');
     }
 
