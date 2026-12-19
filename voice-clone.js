@@ -33,14 +33,13 @@
   function upload(file) {
     var key = apiKey(), gid = groupId();
     if (!key) return Promise.reject(new Error('先在上面填 MiniMax API Key'));
-    if (!gid) return Promise.reject(new Error('读不到 Group ID，请在「Group ID」里手填'));
     var fd = new FormData();
     fd.append('purpose', 'voice_clone');
     fd.append('file', file, file.name || 'sample.mp3');
     var hs = hosts(), i = 0;
     function tryNext(lastErr) {
       if (i >= hs.length) throw lastErr;
-      var url = hs[i++] + '/v1/files/upload?GroupId=' + encodeURIComponent(gid);
+      var url = hs[i++] + '/v1/files/upload' + (gid ? '?GroupId=' + encodeURIComponent(gid) : '');
       return fetch(url, { method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: fd })
         .then(function (r) { return r.json(); })
         .then(function (j) {
@@ -60,7 +59,7 @@
     var hs = hosts(), i = 0;
     function tryNext(lastErr) {
       if (i >= hs.length) throw lastErr;
-      var url = hs[i++] + '/v1/voice_clone?GroupId=' + encodeURIComponent(gid);
+      var url = hs[i++] + '/v1/voice_clone' + (gid ? '?GroupId=' + encodeURIComponent(gid) : '');
       return fetch(url, {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
@@ -101,7 +100,7 @@
     var inp = wrap.querySelector('#e11-vc-file');
     var picked = null;
 
-    say(st, '当前音色：' + (cfg().ttsVoice || '（默认）') + (groupId() ? '　·　Group 已识别' : '　·　⚠ 读不到 Group ID'));
+    say(st, '当前音色：' + (cfg().ttsVoice || '（默认）') + (groupId() ? '　·　Group 已识别' : '　·　Group ID 留空也能试'));
 
     inp.addEventListener('change', function () {
       picked = (inp.files && inp.files[0]) || null;
