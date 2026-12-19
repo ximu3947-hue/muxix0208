@@ -213,18 +213,22 @@
         try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
         try { el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
       }
+      try { localStorage.setItem('e11.wantProb', '100'); } catch (e) {}
       if (diagEl) diagEl.innerHTML = diagText();
-      say(st, '已把概率设成 100%，开关也确认打开了。现在回聊天页发条消息，TA 会发语音。', true);
+      say(st, '已把概率设成 100% 并锁定（页面再想改回 0 我会自动改回来）。现在回聊天页发条消息，TA 会发语音。', true);
     }
 
     function sayNow() {
       var c = cfg();
+      var locked = '';
+      try { locked = localStorage.getItem('e11.lastVoice.v1') || ''; } catch (e) {}
       var t = String((lineEl && lineEl.value) || '').trim();
       if (!t) t = DEFAULTS[Math.floor(Math.random() * DEFAULTS.length)];
       try {
         if (typeof pushMsg !== 'function') throw new Error('页面还没完全准备好，先回聊天页待两秒再进来');
         var dur = Math.max(2, Math.min(30, Math.round(t.length / 4)));
-        var mid = pushMsg('partner', 'voice', '', { ttsText: t, voice: c.ttsVoice || 'alloy', dur: dur });
+        var useVoice = locked || c.ttsVoice || 'sxhmxtz45wk';
+        var mid = pushMsg('partner', 'voice', '', { ttsText: t, voice: useVoice, dur: dur });
         if (typeof __chatAppendPartner === 'function') { try { __chatAppendPartner(mid); } catch (e) {} }
         if (typeof renderChat === 'function') { try { renderChat(); } catch (e) {} }
         if (typeof save === 'function') { try { save(); } catch (e) {} }
@@ -264,7 +268,8 @@
       try { last = localStorage.getItem('e11.lastVoice.v1') || ''; } catch (e) {}
       if (!last) return;
       fillVoice(last);
-      say(st, '✓ 已填回音色 ' + last + '，现在让 TA 说一句试试。', true);
+      try { localStorage.setItem('e11.lastVoice.v1', last); } catch (e) {}
+      say(st, '✓ 已填回音色 ' + last + '（已锁定，页面想改回 alloy 我会自动改回来），现在让 TA 说一句试试。', true);
       paintBack();
     });
 
@@ -401,6 +406,29 @@
     install();
     setInterval(install, 700);
   })();
+
+  /* —— 守护：页面的“整体写回默认”会把音色/概率冲掉，这里持续抢回来 —— */
+  function guard() {
+    var wantProb = null, wantVoice = '';
+    try {
+      wantProb = localStorage.getItem('e11.wantProb');
+      wantVoice = localStorage.getItem('e11.lastVoice.v1') || '';
+    } catch (e) { return; }
+    if (wantProb == null && !wantVoice) return;
+    var c = {};
+    try { c = JSON.parse(localStorage.getItem('e11.apiCfg') || '{}') || {}; } catch (e) { return; }
+    var patch = {};
+    if (wantProb != null && String(Number(c.voiceProb) || 0) !== String(Number(wantProb))) {
+      patch.voiceProb = Number(wantProb);
+    }
+    var curV = String(c.ttsVoice || '').trim();
+    var bad = !curV || /^(alloy|echo|fable|onyx|nova|shimmer)$/i.test(curV);
+    if (wantVoice && bad) patch.ttsVoice = wantVoice;
+    if (!Object.keys(patch).length) return;
+    Object.keys(patch).forEach(function (k) { c[k] = patch[k]; });
+    try { localStorage.setItem('e11.apiCfg', JSON.stringify(c)); } catch (e) {}
+  }
+  setInterval(guard, 800);
 
   setInterval(inject, 1500);
 })();
