@@ -30,6 +30,17 @@
 
 <div class="card" id="stat"></div>
 
+<div class="card">
+  <div style="font-size:14px;font-weight:700;margin-bottom:8px;">直接在这里填，绕开设置页</div>
+  <div style="font-size:12px;color:#8E8E93;line-height:1.6;margin-bottom:10px;">填完点下面的按钮，它会立刻写进去并读回来验证。成功后回设置页就能直接用。</div>
+  <input id="in-key" type="password" placeholder="MiniMax API Key（eyJ 开头那串）" autocomplete="off" spellcheck="false"
+    style="width:100%;padding:12px;border:1px solid #E5E5EA;border-radius:10px;font-size:13px;margin-bottom:8px;">
+  <input id="in-voice" type="text" placeholder="Voice ID，例如 sxhmxtz45wk" autocomplete="off" spellcheck="false"
+    style="width:100%;padding:12px;border:1px solid #E5E5EA;border-radius:10px;font-size:13px;margin-bottom:8px;">
+  <button class="big" id="save" style="background:#34C759;">写入并验证</button>
+  <div id="save-msg" style="font-size:12.5px;line-height:1.6;"></div>
+</div>
+
 <button class="big" id="clean">① 清空占地方的缓存（不删聊天和表情）</button>
 <button class="big" id="clean2">强力清理（连浏览记录、临时副本一起清）</button>
 <button class="big" id="back">② 回设置页，重新填密钥</button>
@@ -113,6 +124,53 @@
   document.getElementById('back').addEventListener('click', function () {
     location.href = './index.html?__e11fresh=1&t=' + Date.now().toString(36) + '#settings';
   });
+
+  /* 直接写入并立刻读回验证 */
+  var saveBtn = document.getElementById('save');
+  var msg = document.getElementById('save-msg');
+  saveBtn.addEventListener('click', function () {
+    var k = String(document.getElementById('in-key').value || '').trim();
+    var v = String(document.getElementById('in-voice').value || '').trim();
+    if (!k) { msg.style.color = '#FF3B30'; msg.textContent = '密钥是空的，先粘进来'; return; }
+    if (k.length < 20) { msg.style.color = '#FF3B30'; msg.textContent = '这串太短了（' + k.length + ' 位），密钥一般几百位，重新复制一下'; return; }
+    if (!v) v = 'sxhmxtz45wk';
+    var o = {};
+    try { o = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
+    o.mmKey = k;
+    o.ttsVoice = v;
+    o.ttsProvider = 'minimax';
+    o.ttsOn = true;
+    o.partnerVoiceOn = true;
+    o.voiceProb = 100;
+    o.mmRegion = 'auto';
+    o.voiceSpeed = 1;
+    o.mmGroup = '';
+    try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {
+      msg.style.color = '#FF3B30';
+      msg.textContent = '✕ 写不进去：' + (e && e.message || e);
+      return;
+    }
+    /* 立刻读回验证 */
+    var back = {};
+    try { back = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
+    var gotKey = String(back.mmKey || '').length;
+    var gotVoice = String(back.ttsVoice || '');
+    if (gotKey === k.length && gotVoice === v) {
+      msg.style.color = '#34C759';
+      msg.innerHTML = '✓ 已真的写进去了：密钥 ' + gotKey + ' 位、音色 ' + gotVoice + '、概率 100%。<br>现在点下面的②回设置页，那里应该也能看到这些值。';
+      draw('');
+    } else {
+      msg.style.color = '#FF3B30';
+      msg.innerHTML = '✕ 写进去又被改掉了：密钥读到 ' + gotKey + ' 位（应该 ' + k.length + '）、音色读到 ' + (gotVoice || '空') + '。<br>把这句话截图给我。';
+    }
+  });
+
+  /* 预填已有的音色，省得手打 */
+  try {
+    var cur = JSON.parse(localStorage.getItem(KEY) || '{}') || {};
+    if (cur.ttsVoice) document.getElementById('in-voice').value = cur.ttsVoice;
+    else document.getElementById('in-voice').value = 'sxhmxtz45wk';
+  } catch (e) {}
 
   draw('');
 })();
