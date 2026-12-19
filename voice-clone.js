@@ -99,18 +99,38 @@
     var st = wrap.querySelector('#e11-vc-state');
     var btn = wrap.querySelector('#e11-vc-go');
     var inp = wrap.querySelector('#e11-vc-file');
+    var picked = null;
 
     say(st, '当前音色：' + (cfg().ttsVoice || '（默认）') + (groupId() ? '　·　Group 已识别' : '　·　⚠ 读不到 Group ID'));
 
     inp.addEventListener('change', function () {
-      var f = inp.files && inp.files[0];
-      if (!f) return;
-      say(st, '已选：' + f.name + '（' + (f.size / 1024 / 1024).toFixed(2) + ' MB）');
+      picked = (inp.files && inp.files[0]) || null;
+      if (picked) say(st, '已选：' + picked.name + '（' + (picked.size / 1024 / 1024).toFixed(2) + ' MB）');
     });
 
-    btn.addEventListener('click', function () {
-      var f = inp.files && inp.files[0];
-      if (!f) return say(st, '先选一个音频文件', false);
+    var builtin = document.createElement('button');
+    builtin.type = 'button';
+    builtin.id = 'e11-vc-builtin';
+    builtin.textContent = '用内置样本练声（沈星回 · 除夕电话 78 秒）';
+    builtin.style.cssText = 'width:100%;min-height:42px;border:1px solid #007AFF;border-radius:12px;'
+      + 'background:#fff;color:#007AFF;font-size:13px;font-weight:600;margin-bottom:8px;';
+    wrap.insertBefore(builtin, btn);
+
+    builtin.addEventListener('click', function () {
+      if (builtin.disabled) return;
+      builtin.disabled = true;
+      say(st, '正在取内置样本…');
+      fetch('./voice/sxh_sample.mp3?x=147')
+        .then(function (r) { if (!r.ok) throw new Error('样本下载失败 ' + r.status); return r.blob(); })
+        .then(function (b) {
+          picked = new File([b], 'sxh_sample.mp3', { type: 'audio/mpeg' });
+          say(st, '已载入内置样本（' + (b.size / 1024).toFixed(0) + ' KB），开始练声…');
+          run(picked);
+        })
+        .catch(function (e) { builtin.disabled = false; say(st, '✕ ' + e.message, false); });
+    });
+
+    function run(f) {
       if (f.size > 20 * 1024 * 1024) return say(st, '文件超过 20MB，先压缩一下', false);
       btn.disabled = true;
       say(st, '① 正在上传样本…');
@@ -146,6 +166,11 @@
           btn.disabled = false;
           say(st, '✕ ' + String(e && e.message || e).slice(0, 180), false);
         });
+    }
+
+    btn.addEventListener('click', function () {
+      if (!picked) return say(st, '先选一个音频文件，或点上面的内置样本', false);
+      run(picked);
     });
   }
 
