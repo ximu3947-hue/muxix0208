@@ -2,6 +2,22 @@
 (function () {
   var LOGS = [
     {
+      v: 'r156', d: '2026-12-19',
+      items: ['声音克隆的 Group ID 改为直接从密钥里读，修掉练声报 invalid api key']
+    },
+    {
+      v: 'r155', d: '2026-12-19',
+      items: ['修掉底部红字报错（守卫脚本少一个括号）', '版本号常量和线上对齐，不再提示“发现新版本”']
+    },
+    {
+      v: 'r154', d: '2026-12-19',
+      items: ['去掉指向原作者站点的更新检查，改成本地相对地址', '云备份加了防呆：本机数据异常时不覆盖云端']
+    },
+    {
+      v: 'r153', d: '2026-12-19',
+      items: ['新增这个“更新日志”和“强制拉取最新版本”']
+    },
+    {
       v: 'r152', d: '2026-12-19',
       items: ['新增一键修复入口（buji.html?fix=1），能绕开卡住的旧缓存', '更新循环彻底修好，不再反复提示“发现新版本”']
     },
@@ -68,10 +84,24 @@
     mask.innerHTML =
       '<div style="width:100%;max-height:82vh;background:#fff;border-radius:18px 18px 0 0;padding:18px 20px 26px;overflow:auto;">' +
       '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">' +
-      '<div style="font-size:16px;font-weight:700;">更新日志</div>' +
+      '<div style="font-size:16px;font-weight:700;">更新日志' +
+      '<div id="e11-curver" style="font-size:11px;font-weight:400;color:#8E8E93;margin-top:3px;">当前版本：检测中…</div></div>' +
       '<button id="e11-log-close" style="border:none;background:#F2F2F7;color:#007AFF;border-radius:999px;padding:6px 14px;font-size:13px;">关闭</button>' +
       '</div>' + body + '</div>';
     document.body.appendChild(mask);
+    (function () {
+      var el = mask.querySelector('#e11-curver');
+      if (!el) return;
+      var local = String(window.__E11_BUILD || '');
+      el.textContent = '当前版本：' + (local ? local.replace(/^\d{4}-\d{2}-\d{2}/, '') : '未知');
+      fetch('./version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+        var remote = String((j && j.build) || '');
+        if (!remote) return;
+        el.textContent = '当前版本：' + local.replace(/^\d{4}-\d{2}-\d{2}/, '') +
+          '　线上最新：' + remote.replace(/^\d{4}-\d{2}-\d{2}/, '') +
+          (remote === local ? '　✓ 已是最新' : '　⚠ 点下面的“强制拉取”');
+      }).catch(function () {});
+    })();
     mask.addEventListener('click', function (e) { if (e.target === mask) mask.remove(); });
     mask.querySelector('#e11-log-close').addEventListener('click', function () { mask.remove(); });
   }
