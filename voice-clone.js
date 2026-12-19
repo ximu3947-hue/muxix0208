@@ -125,6 +125,31 @@
     var lineEl = wrap.querySelector('#e11-vc-line');
     var DEFAULTS = ['在的，我一直在。', '怎么啦，今天是不是有点累？', '别熬夜了，早点睡好不好。', '过来，让我抱一下。'];
 
+    /* 原页面的保存监听没绑上，这里自己绑一遍：填什么立刻写进配置 */
+    function bindField(elId, key, isNum) {
+      var el = document.getElementById(elId);
+      if (!el || el.__e11Bound) return;
+      el.__e11Bound = 1;
+      var h = function () {
+        var v = String(el.value == null ? '' : el.value);
+        var o = {};
+        try { o = JSON.parse(localStorage.getItem('e11.apiCfg') || '{}') || {}; } catch (e) {}
+        o[key] = isNum ? Math.max(0, Math.min(100, Math.round(Number(v) || 0))) : v.trim();
+        try { localStorage.setItem('e11.apiCfg', JSON.stringify(o)); } catch (e) {}
+      };
+      el.addEventListener('input', h);
+      el.addEventListener('change', h);
+      el.addEventListener('blur', h);
+    }
+
+    function bindAll() {
+      bindField('set-mm-key', 'mmKey');
+      bindField('set-tts-voice', 'ttsVoice');
+      bindField('set-mm-group', 'mmGroup');
+      bindField('set-voice-prob', 'voiceProb', true);
+      bindField('set-tts-model', 'ttsModel');
+    }
+
     function canWrite() {
       try {
         var k = '__e11_wtest';
@@ -136,6 +161,7 @@
 
     /* 输入框里有值但没存进配置时，自动补存一次（粘贴/自动填充经常不触发事件） */
     function syncFields() {
+      bindAll();
       var pairs = [['set-tts-voice', 'ttsVoice', 6]];
       var c0 = cfg();
       var patch = {};
@@ -159,7 +185,8 @@
       var p = Number(c.voiceProb) || 0;
       var pv = c.partnerVoiceOn !== false;
       var tt = c.ttsOn !== false;
-      var vv = String(c.ttsVoice || '').trim();
+      var vEl = document.getElementById('set-tts-voice');
+      var vv = String((vEl && vEl.value != null ? vEl.value : c.ttsVoice) || '').trim();
       var warn = [];
       if (!canWrite()) warn.push('本地存储满了，填进去的字存不下来（点下面「清理本地缓存」）');
       if (!pv) warn.push('「对方可发语音」是关的');
@@ -243,6 +270,7 @@
 
     var sayBtn = wrap.querySelector('#e11-vc-say');
     var maxBtn = wrap.querySelector('#e11-vc-max');
+    bindAll();
     if (sayBtn) sayBtn.addEventListener('click', sayNow);
     if (maxBtn) maxBtn.addEventListener('click', fixProb);
     var cleanBtn = wrap.querySelector('#e11-vc-clean');
