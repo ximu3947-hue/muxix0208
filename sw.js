@@ -5,11 +5,12 @@
    - 有缓存先在很短时间内等一次线上最新 HTML；拿到且构建号更新就用新的，
      拿不到或没变化就回缓存；后台始终把成功的新 HTML 写回缓存，下次打开即最新。
    - 版本号直接从 HTML 的 app-build meta 提取，不依赖外部 version.json。 */
-const E11_VERSION = "2026-12-18v268r150-100000";
+const E11_VERSION = "2026-12-18v268r151-100000";
 const E11_CACHE = "e11-shell-" + E11_VERSION;
 const E11_INDEX = "./index.html";
 /* 有旧壳缓存时，在线在短等待内优先取一次线上最新 HTML，避免一直停在旧壳；离线则回缓存。 */
-const E11_WAIT_FRESH = 150;
+const E11_WAIT_FRESH = 3000;   // 检测到缓存版本落后时，最多等这么久去取线上新页
+const E11_WAIT_FAST = 150;     // 已是最新时快速返回缓存
 const E11_TIMEOUT = 150;
 
 function e11BuildOf(text) {
@@ -97,8 +98,20 @@ function offlineResponse() {
 }
 
 async function e11Navigate(request, event) {
+  let force = false;
+  try { force = new URL(request.url).searchParams.has("__e11fresh"); } catch (_) {}
   const cache = await caches.open(E11_CACHE);
   const cached = await cache.match(E11_INDEX);
+
+  /* 页面明确要求「这次必须拿线上最新」：跳过缓存判断，直接走网络 */
+  if (force) {
+    try {
+      const r = await fetch(request.url, { cache: "no-store" });
+      if (r && r.ok) { try { await cache.put(E11_INDEX, r.clone()); } catch (_) {} return r; }
+    } catch (_) {}
+    if (cached) return cached;
+    return offlineResponse();
+  }
   let netUrl = request.url;
   try {
     const u = new URL(request.url);
@@ -125,7 +138,10 @@ async function e11Navigate(request, event) {
 
   /* 有缓存：后台刷新缓存；本次在短时间内等一次线上最新 HTML。 */
   try { event.waitUntil(network.catch(() => null)); } catch (_) {}
-  const fresh = await Promise.race([network, e11Timeout(E11_WAIT_FRESH)]);
+  /* 缓存版本落后于本 SW 版本 → 说明确实有新版，愿意多等一会儿；
+     已经是最新 → 150ms 内没回应就用缓存，保证首屏快。 */
+  const staleShell = !cachedBuild || cachedBuild !== E11_VERSION;
+  const fresh = await Promise.race([network, e11Timeout(staleShell ? E11_WAIT_FRESH : E11_WAIT_FAST)]);
 
   if (fresh && fresh.ok) {
     const freshText = await fresh.clone().text().catch(() => "");
