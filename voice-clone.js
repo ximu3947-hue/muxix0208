@@ -6,16 +6,22 @@
   function cfg() { try { return JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) { return {}; } }
   function save(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {} }
   function apiKey() { var c = cfg(); return String(c.mmKey || '').trim() || String(c.key || '').trim(); }
-  function groupId() {
-    var c = cfg();
-    var g = String(c.mmGroup || '').trim();
-    if (g) return g;
+  /* 密钥（JWT）里自带权威的 GroupID，优先用它；手填的只作为兜底，
+     因为用户很容易把「用户 ID」当成 Group ID 填进来，导致上传被判 invalid api key */
+  function keyGroup() {
     var k = apiKey();
     try {
       var b = k.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
       var p = JSON.parse(atob(b));
-      return String(p.GroupID || p.GroupId || p.group_id || p.GroupName || '');
+      var g = p.GroupID || p.GroupId || p.group_id || p.group || '';
+      return g ? String(g) : '';
     } catch (e) { return ''; }
+  }
+  function groupId() {
+    var fromKey = keyGroup();
+    if (fromKey) return fromKey;
+    var c = cfg();
+    return String(c.mmGroup || '').trim();
   }
   function hosts() {
     var c = cfg(); var r = String(c.mmRegion || 'auto').toLowerCase();
@@ -98,7 +104,7 @@
     var inp = wrap.querySelector('#e11-vc-file');
     var picked = null;
 
-    say(st, '当前音色：' + (cfg().ttsVoice || '（默认）') + (groupId() ? '　·　Group 已识别' : '　·　Group ID 留空也能试'));
+    say(st, '当前音色：' + (cfg().ttsVoice || '（默认）') + (groupId() ? '　·　Group 已从密钥读到' : '　·　Group ID 留空也能试'));
 
     inp.addEventListener('change', function () {
       picked = (inp.files && inp.files[0]) || null;
