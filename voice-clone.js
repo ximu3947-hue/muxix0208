@@ -108,6 +108,8 @@
       'background:#fff;color:#007AFF;font-size:13px;">把「发语音概率」直接设成 100%</button>' +
       '<button id="e11-vc-back" type="button" style="display:none;width:100%;min-height:40px;margin-top:8px;border:1px solid #34C759;border-radius:12px;' +
       'background:#fff;color:#34C759;font-size:13px;"></button>' +
+      '<button id="e11-vc-clean" type="button" style="display:none;width:100%;min-height:40px;margin-top:8px;border:1px solid #FF9500;border-radius:12px;' +
+      'background:#fff;color:#FF9500;font-size:13px;">清理本地缓存（让配置能存进去）</button>' +
       '</div>';
 
     box.appendChild(wrap);
@@ -122,6 +124,15 @@
     var diagEl = wrap.querySelector('#e11-vc-diag');
     var lineEl = wrap.querySelector('#e11-vc-line');
     var DEFAULTS = ['在的，我一直在。', '怎么啦，今天是不是有点累？', '别熬夜了，早点睡好不好。', '过来，让我抱一下。'];
+
+    function canWrite() {
+      try {
+        var k = '__e11_wtest';
+        localStorage.setItem(k, '1');
+        localStorage.removeItem(k);
+        return true;
+      } catch (e) { return false; }
+    }
 
     /* 输入框里有值但没存进配置时，自动补存一次（粘贴/自动填充经常不触发事件） */
     function syncFields() {
@@ -150,6 +161,7 @@
       var tt = c.ttsOn !== false;
       var vv = String(c.ttsVoice || '').trim();
       var warn = [];
+      if (!canWrite()) warn.push('本地存储满了，填进去的字存不下来（点下面「清理本地缓存」）');
       if (!pv) warn.push('「对方可发语音」是关的');
       if (!tt) warn.push('「云端语音合成」是关的');
       if (!p) warn.push('概率是 0');
@@ -228,7 +240,21 @@
     var maxBtn = wrap.querySelector('#e11-vc-max');
     if (sayBtn) sayBtn.addEventListener('click', sayNow);
     if (maxBtn) maxBtn.addEventListener('click', fixProb);
-    function paintDiag() { if (diagEl) diagEl.innerHTML = diagText(); paintBack(); }
+    var cleanBtn = wrap.querySelector('#e11-vc-clean');
+    if (cleanBtn) cleanBtn.addEventListener('click', function () {
+      var r = '';
+      try { if (typeof window.__e11StorageClean === 'function') r = window.__e11StorageClean(true); } catch (e) {}
+      cleanBtn.style.display = canWrite() ? 'none' : 'block';
+      var first = String(r || '').split('\n')[0];
+      say(st, (canWrite() ? '✓ 空间够了，现在重新填一次密钥和 Voice ID，这次能存住了。' : '还是满的。') +
+        (first ? '（' + first + '）' : ''), canWrite());
+    });
+
+    function paintDiag() {
+      if (diagEl) diagEl.innerHTML = diagText();
+      paintBack();
+      if (cleanBtn) cleanBtn.style.display = canWrite() ? 'none' : 'block';
+    }
     paintDiag();
     setInterval(paintDiag, 1500);
 
