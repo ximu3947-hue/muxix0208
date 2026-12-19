@@ -136,10 +136,25 @@
         try { o = JSON.parse(localStorage.getItem('e11.apiCfg') || '{}') || {}; } catch (e) {}
         o[key] = isNum ? Math.max(0, Math.min(100, Math.round(Number(v) || 0))) : v.trim();
         try { localStorage.setItem('e11.apiCfg', JSON.stringify(o)); } catch (e) {}
+        remember(o, key);
       };
       el.addEventListener('input', h);
       el.addEventListener('change', h);
       el.addEventListener('blur', h);
+    }
+
+    /* 用户亲手填过的值就记成“想要的”，之后页面再写回默认也抢回来 */
+    function remember(o, key) {
+      try {
+        if (key === 'mmKey' && o.mmKey && String(o.mmKey).trim().length >= 20) {
+          localStorage.setItem('e11.lastKey.v1', String(o.mmKey).trim());
+        }
+        if (key === 'ttsVoice') {
+          var v = String(o.ttsVoice || '').trim();
+          if (v.length >= 6 && !/^(alloy|echo|fable|onyx|nova|shimmer)$/i.test(v)) localStorage.setItem('e11.lastVoice.v1', v);
+        }
+        if (key === 'voiceProb') localStorage.setItem('e11.wantProb', String(o.voiceProb));
+      } catch (e) {}
     }
 
     function bindAll() {
@@ -162,7 +177,7 @@
     /* 输入框里有值但没存进配置时，自动补存一次（粘贴/自动填充经常不触发事件） */
     function syncFields() {
       bindAll();
-      var pairs = [['set-tts-voice', 'ttsVoice', 6]];
+      var pairs = [['set-tts-voice', 'ttsVoice', 6], ['set-mm-key', 'mmKey', 20]];
       var c0 = cfg();
       var patch = {};
       pairs.forEach(function (p) {
@@ -175,6 +190,12 @@
         if (v !== cur) patch[p[1]] = v;
       });
       if (Object.keys(patch).length) {
+        try {
+          var o = JSON.parse(localStorage.getItem('e11.apiCfg') || '{}') || {};
+          Object.keys(patch).forEach(function (k) { o[k] = patch[k]; });
+          localStorage.setItem('e11.apiCfg', JSON.stringify(o));
+          Object.keys(patch).forEach(function (k) { remember(o, k); });
+        } catch (e) {}
         try { if (typeof setCfg === 'function') setCfg(patch); } catch (e) {}
       }
     }
@@ -187,8 +208,11 @@
       var tt = c.ttsOn !== false;
       var vEl = document.getElementById('set-tts-voice');
       var vv = String((vEl && vEl.value != null ? vEl.value : c.ttsVoice) || '').trim();
+      var kLen = String(c.mmKey || '').trim().length;
       var warn = [];
       if (!canWrite()) warn.push('本地存储满了，填进去的字存不下来（点下面「清理本地缓存」）');
+      if (kLen < 20) warn.push('MiniMax 密钥还没存进来（长度 ' + kLen + ' 位，正常是几百位）');
+      if (String(c.ttsProvider || '').toLowerCase() !== 'minimax') warn.push('语音服务不是 MiniMax');
       if (!pv) warn.push('「对方可发语音」是关的');
       if (!tt) warn.push('「云端语音合成」是关的');
       if (!p) warn.push('概率是 0');
@@ -199,7 +223,7 @@
         ver = b ? ('　·　<span style="color:#007AFF;">版本 ' + b.replace(/^\d{4}-\d{2}-\d{2}/, '') + '</span>') : '';
       } catch (e) {}
       return '现在生效：概率 <b>' + p + '%</b>　·　对方可发语音 <b>' + (pv ? '开' : '关') + '</b>　·　云端 TTS <b>' +
-        (tt ? '开' : '关') + '</b>　·　音色 <b>' + (vv || '默认') + '</b>' + ver +
+        (tt ? '开' : '关') + '</b>　·　音色 <b>' + (vv || '默认') + '</b>　·　密钥 <b>' + (kLen >= 20 ? kLen + ' 位' : '未存') + '</b>' + ver +
         (warn.length ? '<br><span style="color:#FF3B30;">⚠ ' + warn.join('，') + '，所以不会发语音</span>' : '');
     }
 
@@ -377,10 +401,16 @@
       if (typeof cur !== 'function' || cur.__e11patched) return;
       var prev = cur;
       var fn = function (id, bubble) {
-        var m = null;
+        var m = null, arr = [];
         try {
-          var arr = (window.state && window.state.messages) || [];
-          m = arr.filter(function (x) { return x && x.id === id; })[0];
+          /* 页面里 state 是顶层 let 声明，不挂在 window 上，必须直接引用 */
+          if (typeof state !== 'undefined' && state && state.messages) arr = state.messages;
+        } catch (e) { arr = []; }
+        if (!arr || !arr.length) {
+          try { arr = (window.state && window.state.messages) || []; } catch (e) { arr = []; }
+        }
+        try {
+          m = arr.filter(function (x) { return x && String(x.id) === String(id); })[0];
           if (!m) {
             /* id 对不上时，退一步：取最近一条语音 */
             for (var k = arr.length - 1; k >= 0 && k > arr.length - 6; k--) {
@@ -391,7 +421,8 @@
         } catch (e) {}
         if (m && !m.src) {
           var t = String(m.ttsText || m.text || '').trim();
-          if (t && typeof window.__e11PlayTts === 'function') {
+          var isVoice = (m.type === 'voice') || !!m.ttsText;
+          if (isVoice && t && typeof window.__e11PlayTts === 'function') {
             var v = m.voice || '';
             if (!v) { try { v = cfg().ttsVoice || ''; } catch (e) {} }
             try { window.__e11PlayTts(t, v, bubble || null); return; } catch (e) {}
@@ -409,15 +440,28 @@
 
   /* —— 守护：页面的“整体写回默认”会把音色/概率冲掉，这里持续抢回来 —— */
   function guard() {
-    var wantProb = null, wantVoice = '';
+    var wantProb = null, wantVoice = '', lastKey = '';
     try {
       wantProb = localStorage.getItem('e11.wantProb');
       wantVoice = localStorage.getItem('e11.lastVoice.v1') || '';
+      lastKey = localStorage.getItem('e11.lastKey.v1') || '';
     } catch (e) { return; }
-    if (wantProb == null && !wantVoice) return;
+    if (wantProb == null && !wantVoice && !lastKey) return;
     var c = {};
     try { c = JSON.parse(localStorage.getItem('e11.apiCfg') || '{}') || {}; } catch (e) { return; }
     var patch = {};
+    /* 密钥被整体写回默认（mmKey 变空）时抢回来 —— 这是「填一下就消失」的根因 */
+    var curKey = String(c.mmKey || '').trim();
+    if (curKey.length >= 20) {
+      if (curKey !== lastKey) { lastKey = curKey; try { localStorage.setItem('e11.lastKey.v1', curKey); } catch (e) {} }
+    } else if (lastKey.length >= 20) {
+      patch.mmKey = lastKey;
+    }
+    if (lastKey.length >= 20) {
+      if (String(c.ttsProvider || '').toLowerCase() !== 'minimax') patch.ttsProvider = 'minimax';
+      if (c.ttsOn === false) patch.ttsOn = true;
+      if (c.partnerVoiceOn === false) patch.partnerVoiceOn = true;
+    }
     if (wantProb != null && String(Number(c.voiceProb) || 0) !== String(Number(wantProb))) {
       patch.voiceProb = Number(wantProb);
     }
