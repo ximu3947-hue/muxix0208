@@ -106,6 +106,8 @@
       'background:#34C759;color:#fff;font-size:14px;font-weight:600;margin-bottom:8px;">让 TA 发一条语音（马上能听）</button>' +
       '<button id="e11-vc-max" type="button" style="width:100%;min-height:40px;border:1px solid #007AFF;border-radius:12px;' +
       'background:#fff;color:#007AFF;font-size:13px;">把「发语音概率」直接设成 100%</button>' +
+      '<button id="e11-vc-back" type="button" style="display:none;width:100%;min-height:40px;margin-top:8px;border:1px solid #34C759;border-radius:12px;' +
+      'background:#fff;color:#34C759;font-size:13px;"></button>' +
       '</div>';
 
     box.appendChild(wrap);
@@ -168,11 +170,45 @@
       }
     }
 
+    function fillVoice(v) {
+      var el = document.getElementById('set-tts-voice');
+      if (!el) return false;
+      el.value = v;
+      try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
+      try { el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+      return true;
+    }
+    function paintBack() {
+      var back = wrap.querySelector('#e11-vc-back');
+      if (!back) return;
+      var last = '';
+      try { last = localStorage.getItem('e11.lastVoice.v1') || ''; } catch (e) {}
+      var cur = String(cfg().ttsVoice || '').trim();
+      if (last && !cur) {
+        back.style.display = 'block';
+        back.textContent = '填回上次练好的音色：' + last;
+      } else if (last && cur && cur !== last) {
+        back.style.display = 'block';
+        back.textContent = '切回上次练好的音色：' + last;
+      } else {
+        back.style.display = 'none';
+      }
+    }
+    var backBtn = wrap.querySelector('#e11-vc-back');
+    if (backBtn) backBtn.addEventListener('click', function () {
+      var last = '';
+      try { last = localStorage.getItem('e11.lastVoice.v1') || ''; } catch (e) {}
+      if (!last) return;
+      fillVoice(last);
+      say(st, '✓ 已填回音色 ' + last + '，现在让 TA 说一句试试。', true);
+      paintBack();
+    });
+
     var sayBtn = wrap.querySelector('#e11-vc-say');
     var maxBtn = wrap.querySelector('#e11-vc-max');
     if (sayBtn) sayBtn.addEventListener('click', sayNow);
     if (maxBtn) maxBtn.addEventListener('click', fixProb);
-    function paintDiag() { if (diagEl) diagEl.innerHTML = diagText(); }
+    function paintDiag() { if (diagEl) diagEl.innerHTML = diagText(); paintBack(); }
     paintDiag();
     setInterval(paintDiag, 1500);
 
@@ -221,14 +257,16 @@
           save(c);
           var vEl = document.getElementById('set-tts-voice');
           if (vEl) { vEl.value = vid; vEl.dispatchEvent(new Event('change', { bubbles: true })); }
-          say(st, '③ 练好了！Voice ID = ' + vid + '　正在试听…', true);
+          try { localStorage.setItem('e11.lastVoice.v1', vid); } catch (e) {}
+      say(st, '③ 练好了！Voice ID = ' + vid + '　正在试听…', true);
           btn.disabled = false;
           if (typeof window.__e11TtsFetch === 'function') {
             Promise.resolve(window.__e11TtsFetch('沈星回，收到。'))
               .then(function (r) {
                 var src = typeof r === 'string' ? r : (r && (r.url || r.src)) || '';
                 if (src) new Audio(src).play().catch(function () {});
-                say(st, '③ 练好了！Voice ID = ' + vid + '（若没声音，点上面的「测试语音」看原因）', true);
+                try { localStorage.setItem('e11.lastVoice.v1', vid); } catch (e) {}
+      say(st, '③ 练好了！Voice ID = ' + vid + '（若没声音，点上面的「测试语音」看原因）', true);
               })
               .catch(function (e) {
                 say(st, '③ 音色已保存，但试听报错：' + String(e && e.message || e).slice(0, 120), false);
@@ -246,6 +284,28 @@
       run(picked);
     });
   }
+
+  /* —— 语音气泡兜底：没有 src、ttsText 又丢了时，用 messages 里的文字合成 —— */
+  (function () {
+    var prev = null;
+    try { prev = window.playVoiceMsg; } catch (e) {}
+    window.playVoiceMsg = function (id, bubble) {
+      var m = null;
+      try {
+        var arr = (window.state && window.state.messages) || [];
+        m = arr.filter(function (x) { return x && x.id === id; })[0];
+      } catch (e) {}
+      if (m && !m.src) {
+        var t = String(m.ttsText || m.text || '').trim();
+        if (t && typeof window.__e11PlayTts === 'function') {
+          var v = m.voice || (cfg() && cfg().ttsVoice) || '';
+          try { window.__e11PlayTts(t, v, bubble); return; } catch (e) {}
+        }
+      }
+      try { if (typeof prev === 'function') return prev(id, bubble); } catch (e) {}
+      try { toast('这条语音是空的，删掉重发一条试试'); } catch (e) {}
+    };
+  })();
 
   setInterval(inject, 1500);
 })();
